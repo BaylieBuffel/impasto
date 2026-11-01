@@ -59,7 +59,7 @@ Singleton {
     property int watchers: 0
 
     readonly property Timer positionTimer: Timer {
-        interval: 1000
+        interval: 60000
         repeat: true
         running: root.watchers > 0 && root.playing && root.seekable
         onTriggered: {
