@@ -703,12 +703,38 @@ verb_system() {
     SUDO=sudo
     if [[ -w ${ROOT:-/} ]]; then SUDO=; fi
     if [[ -n $SUDO ]] && (( ! DRY )); then sudo -v; fi
-    deploy system "$ROOT" "$STATE/system.manifest" '/'
+    deploy system "$ROOT" "$(system_manifest)" '/'
     # User pictures for the greeter and the lock screen. Never removed.
     act $SUDO install -d -m 755 "$ROOT/var/lib/impasto/faces"
+    login_background
     display_manager
     i2c_dev
     SUDO=
+}
+
+# The manifest is the record of what is installed in `/`. A test with
+# IMPASTO_ROOT writes its own, beside it, so trying the tree in /tmp never
+# rewrites this one — a wrong manifest makes the next real run skip files that
+# are not there.
+system_manifest() {
+    if [[ -z $ROOT ]]; then printf '%s\n' "$STATE/system.manifest"; return; fi
+    local slug
+    slug=$(printf '%s' "$ROOT" | tr -c 'A-Za-z0-9._-' '-' | cut -c1-80)
+    printf '%s\n' "$STATE/system.$slug.manifest"
+}
+
+# The desk's wallpaper, mirrored where the greeter (as sddm) can read it, now
+# that the helper that puts it there is installed. Best effort: it is a picture
+# rather than part of the install, and the shell makes it again at login when
+# it is missing.
+login_background() {
+    [[ -z $ROOT && -z $DRY ]] || return 0
+    if python3 "$REPO/home/.config/quickshell/scripts/theme_manager.py" \
+            mirror-login-background >/dev/null 2>&1; then
+        say 'copied   the wallpaper to the login screen'
+    else
+        say 'note     the login screen keeps its painting; the shell tries again at login'
+    fi
 }
 
 # ddcutil reaches external monitors through /dev/i2c-*. Its package loads
@@ -1005,7 +1031,7 @@ verb_uninstall() {
     restore home "$HOME" '~/'
     SUDO=sudo
     if [[ -w ${ROOT:-/} ]]; then SUDO=; fi
-    remove_tree system "$ROOT" "$STATE/system.manifest" '/'
+    remove_tree system "$ROOT" "$(system_manifest)" '/'
     restore system "$ROOT" '/'
     SUDO=
     if [[ -d $STATE/backups ]]; then act find "$STATE/backups" -depth -type d -empty -delete; fi
@@ -1563,6 +1589,9 @@ verb_check() {
 
     section bash
     bash -n setup
+    # The root helpers the shell and the login screen run under pkexec.
+    mapfile -t files < <(find system/usr/lib/impasto -type f)
+    bash -n "${files[@]}"
     say 'syntax ok'
 
     # Plain JSON only (the one .jsonc file is fastfetch's). A typo in the

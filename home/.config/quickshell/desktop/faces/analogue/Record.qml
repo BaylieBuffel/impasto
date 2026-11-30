@@ -91,14 +91,16 @@ Item {
             color: Theme.island
         }
 
-        // 33⅓ rpm. A RotationAnimator runs on the render thread, and only while
-        // the widget is visible.
-        RotationAnimator on rotation {
+        // 33⅓ rpm: one turn every 1.8 s. Driven by a timer at 30 fps
+        // rather than an animator: a continuous animator re-renders the whole
+        // desktop window on every vsync, which leaks a little of the heap per
+        // frame. 30 fps is smooth enough for a turntable and matches the
+        // spectrum's cadence, which is known to be leak-free.
+        Timer {
+            interval: 33
             running: root.playing && root.visible && Theme.lively
-            from: 0
-            to: 360
-            duration: 1800
-            loops: Animation.Infinite
+            repeat: true
+            onTriggered: disc.rotation = (disc.rotation + 2) % 360
         }
     }
 

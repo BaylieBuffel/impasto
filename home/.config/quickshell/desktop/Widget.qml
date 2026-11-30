@@ -204,7 +204,9 @@ Item {
     // desk, at the windows' numbers. `layer.enabled` rather than a
     // MultiEffect `source`: a Repeater's delegate never renders into another
     // item's source. Not the spectrum, which is drawn as it is on an edge,
-    // and whose layer would be drawn again on every one of cava's frames.
+    // and whose layer would be drawn again on every one of cava's frames;
+    // not the media either, for the same reason — its record turns on every
+    // frame while something plays, and a layer over moving contents leaks.
     readonly property bool sticker: DesktopService.themeOf(root.row) === "sticker"
         && root.moduleId !== "notes" && root.moduleId !== "spectrum"
 
@@ -220,7 +222,7 @@ Item {
         anchors.fill: parent
         anchors.margins: -reach
         layer.enabled: root.sticker ? Theme.widgetShadowShown
-            : root.onPicture && root.moduleId !== "spectrum"
+            : root.onPicture && root.moduleId !== "spectrum" && root.moduleId !== "media"
         layer.effect: MultiEffect {
             shadowEnabled: true
             shadowBlur: 1

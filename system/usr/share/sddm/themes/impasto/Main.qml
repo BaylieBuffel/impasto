@@ -27,18 +27,32 @@ Rectangle {
 
     // ── BACKGROUND ──────────────────────────────────────────────────────────
     //
-    // Blurred like the lock screen's desktop, and darkened as a whole: the
-    // painting is bright strokes edge to edge, and black capsules on a bright
-    // ground read as holes.
+    // The desk's wallpaper, mirrored by the shell into /var/lib/impasto where
+    // the greeter, as its own user, can read it, and the painting the theme
+    // ships with until that has happened. Blurred like the lock screen's
+    // desktop, and darkened as a whole: a bright picture is strokes edge to
+    // edge, and black capsules on a bright ground read as holes.
 
     Image {
         id: painting
 
+        readonly property string shared: "file:///var/lib/impasto/login-background.jpg"
+        readonly property string bundled: "background.jpg"
+
+        // Tried first, since it is the wallpaper; a picture that is not there
+        // falls back to the painting once, for a machine whose shell has not
+        // been told a wallpaper yet.
+        property bool fallback: false
+
         anchors.fill: parent
-        source: "background.jpg"
+        source: painting.fallback ? painting.bundled : painting.shared
+        onStatusChanged: {
+            if (painting.status === Image.Error && !painting.fallback)
+                painting.fallback = true
+        }
         fillMode: Image.PreserveAspectCrop
         asynchronous: false
-        cache: true
+        cache: false
         visible: false
         sourceSize.width: root.width
         sourceSize.height: root.height
@@ -50,6 +64,12 @@ Rectangle {
         blurEnabled: true
         blur: 1
         blurMax: 64
+        // Not padded: the greeter sizes a padded layer to the picture rather
+        // than to the screen, and then stretches the wallpaper to fill it. A
+        // picture whose aspect is not the screen's — any wallpaper — shows
+        // that as a stretched image. The edges sample the picture's own edge,
+        // which is nothing at this blur.
+        autoPaddingEnabled: false
         brightness: -0.28
         saturation: -0.15
     }

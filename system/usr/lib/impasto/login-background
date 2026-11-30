@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# ╭──────────────────────────────────────────────────────────────────────────╮
+# │                                                                          │
+# │   L O G I N   B A C K G R O U N D                                        │
+# │   the wallpaper behind the login screen · set it                         │
+# │                                                                          │
+# │   github.com/andreumassanet/impasto                                      │
+# │                                                                          │
+# ╰──────────────────────────────────────────────────────────────────────────╯
+
+# Run as root by pkexec, never directly. The greeter runs as sddm, which cannot
+# read a 0700 $HOME, and its theme directory belongs to root, so the wallpaper
+# is copied here instead: /var/lib/impasto/login-background.jpg, beside the
+# faces, where the greeter reads it.
+#
+# The picture comes in on stdin, already read and scaled down by the user who
+# asked: this never opens a path, so it cannot be used to copy a file only root
+# can read into a place everyone can. It takes a JPEG and nothing larger than
+# the limit below. One picture serves the whole machine, whoever sets it.
+#
+#   set   a JPEG on stdin becomes the login screen's background
+
+set -u
+export LANG=C LC_ALL=C
+
+SHARED=/var/lib/impasto
+BACKDROP=$SHARED/login-background.jpg
+LIMIT=8388608
+
+case ${1:-} in
+    set)
+        install -d -m 755 "$SHARED"
+        staged=$(mktemp "$SHARED/.login-background.XXXXXX") || exit 1
+        trap 'rm -f "$staged"' EXIT
+        head -c $(( LIMIT + 1 )) > "$staged"
+        size=$(stat -c %s "$staged")
+        if (( size == 0 || size > LIMIT )); then
+            echo 'not a picture this size' >&2
+            exit 1
+        fi
+        if [[ $(head -c 3 "$staged" | od -An -tx1 | tr -d ' \n') != ffd8ff ]]; then
+            echo 'not a JPEG' >&2
+            exit 1
+        fi
+        # 644: the greeter is another user and has to read it.
+        chmod 644 "$staged"
+        mv -f "$staged" "$BACKDROP"
+        trap - EXIT ;;
+    *)
+        echo 'login-background set < picture.jpg' >&2
+        exit 2 ;;
+esac

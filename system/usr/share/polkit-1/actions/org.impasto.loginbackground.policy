@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ╭──────────────────────────────────────────────────────────────────────────╮
+  │                                                                          │
+  │   O R G . I M P A S T O . L O G I N B A C K G R O U N D                  │
+  │   polkit · who may set the login screen's background                     │
+  │                                                                          │
+  │   github.com/andreumassanet/impasto                                      │
+  │                                                                          │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+-->
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>impasto</vendor>
+  <vendor_url>https://github.com/andreumassanet/impasto</vendor_url>
+
+  <!-- The wallpaper is on the desk anyway and the greeter must be able to read
+       it, so the active user sets it without a password: it lands in
+       /var/lib/impasto, beside the faces. -->
+  <action id="org.impasto.loginbackground.set">
+    <description>Set the login screen background</description>
+    <message>Authentication is required to set the login screen background</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/impasto/login-background</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">set</annotate>
+  </action>
+</policyconfig>

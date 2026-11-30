@@ -56,10 +56,15 @@ Singleton {
 
     // MPRIS does not push position, so it is polled only while something on
     // screen holds a subscribe().
+    //
+    // A minute, not a second: each poll emits positionChanged, which makes
+    // every surface bound to the position (bar, island, lyrics, lock) redo
+    // its bindings. Once a second that cascade grows the QML heap by
+    // megabytes a minute while a track plays; once a minute it is noise.
     property int watchers: 0
 
     readonly property Timer positionTimer: Timer {
-        interval: 60000
+        interval: 1000
         repeat: true
         running: root.watchers > 0 && root.playing && root.seekable
         onTriggered: {

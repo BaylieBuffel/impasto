@@ -45,6 +45,15 @@ ANIMATED_DIR = os.path.join(WALLPAPERS_DIR, "animated")
 # One frame of each video, for the palette and for everything that draws the
 # wallpaper as a picture (the lock, the overview, the arranging desk).
 POSTERS_DIR = os.path.join(XDG_CACHE_HOME, "impasto", "posters")
+# The login screen's copy of the wallpaper, and the helper that puts it there.
+# sddm's greeter cannot read a 0700 $HOME, so the picture is mirrored into the
+# directory it shares with the lock screen's faces.
+LOGIN_BACKGROUND = "/var/lib/impasto/login-background.jpg"
+LOGIN_HELPER = "/usr/lib/impasto/login-background"
+LOGIN_POLICY = "/usr/share/polkit-1/actions/org.impasto.loginbackground.policy"
+# The greeter draws it blurred over the whole screen, so it needs no more than
+# a screen's worth; 1920 keeps even a 4K wallpaper's copy under a megabyte.
+LOGIN_WIDTH = 1920
 STATE_DIR = os.path.join(XDG_STATE_HOME, "quickshell")
 STATE_FILE = os.path.join(STATE_DIR, "state.json")
 TERMINAL_PALETTE_FILE = os.path.join(STATE_DIR, "kitty-palette.conf")
@@ -3938,6 +3947,46 @@ WALLPAPER_TRANSITIONS = ("none", "simple", "fade", "left", "right", "top", "bott
                          "wipe", "wave", "grow", "center", "any", "outer")
 
 
+def mirror_login_background(image_path):
+    """Leave the wallpaper where the login screen can read it.
+
+    The greeter runs as sddm, which cannot read a 0700 $HOME, and its own theme
+    directory belongs to root, so the picture is copied to /var/lib/impasto by
+    a helper under pkexec, beside the faces. It goes in on that helper's stdin,
+    scaled down first: the greeter blurs it edge to edge, so a screen's worth
+    is all it needs. False where there is no helper to leave it with — before
+    `./setup system` has run the greeter keeps the painting it ships with.
+    """
+    if not (os.access(LOGIN_HELPER, os.X_OK) and os.path.isfile(LOGIN_POLICY)):
+        return False
+    magick = shutil.which("magick")
+    if magick is None:
+        return False
+    try:
+        scaled = subprocess.run(
+            [magick, f"{image_path}[0]", "-auto-orient",
+             "-resize", f"{LOGIN_WIDTH}x{LOGIN_WIDTH}>", "-quality", "90", "-strip",
+             "jpeg:-"], capture_output=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as error:
+        sys.stderr.write(f"Cannot read the wallpaper for the login screen: {error}\n")
+        return False
+    if scaled.returncode != 0 or not scaled.stdout:
+        sys.stderr.write("Cannot read the wallpaper for the login screen\n")
+        return False
+    try:
+        done = subprocess.run(["pkexec", LOGIN_HELPER, "set"], input=scaled.stdout,
+                              capture_output=True, timeout=120)
+    except (OSError, subprocess.SubprocessError) as error:
+        sys.stderr.write(f"Cannot copy the wallpaper to the login screen: {error}\n")
+        return False
+    if done.returncode != 0:
+        stderr = done.stderr.decode(errors="replace").strip()
+        sys.stderr.write("Cannot copy the wallpaper to the login screen: "
+                         f"{stderr or f'exit {done.returncode}'}\n")
+        return False
+    return True
+
+
 def set_wallpaper(chosen, transition="wipe"):
     """Show a picture, or a video over its poster.
 
@@ -3982,6 +4031,7 @@ def set_wallpaper(chosen, transition="wipe"):
     state["currentMotion"] = motion
     save_state(state)
     link_current_wallpaper(image_path)
+    mirror_login_background(image_path)
     extract_colors(image_path)
     return True
 
@@ -3997,6 +4047,14 @@ def restore_wallpaper():
     Exit codes: 0 done or nothing to do, 3 the daemon is not answering yet
     (the caller retries; at login this races awww-daemon's startup).
     """
+    # After `./setup system`, or where /var/lib was cleared, the greeter's copy
+    # is missing: make it again on the way past. Missing is checked from this
+    # side, where the file is readable either way.
+    if not os.path.exists(LOGIN_BACKGROUND):
+        current = get_current_wallpaper()
+        if current:
+            mirror_login_background(current)
+
     if not shutil.which("awww"):
         return 0
     try:
@@ -4046,7 +4104,7 @@ def set_theme(theme_id):
 def main():
     actions = ("list-wallpapers | list-animated | get-current | get-state | "
                "set-wallpaper <path> [transition] | "
-               "restore | extract-colors [path] | set-theme <id> | "
+               "restore | mirror-login-background | extract-colors [path] | set-theme <id> | "
                "push-terminal-palette <json> | push-terminal-font <family> | "
                "apply-vscodium [json] | apply-nautilus | apply-vesktop")
     if len(sys.argv) < 2:
@@ -4074,6 +4132,9 @@ def main():
         sys.exit(0 if set_wallpaper(argument, transition) else 1)
     elif action == "restore":
         sys.exit(restore_wallpaper())
+    elif action == "mirror-login-background":
+        current = get_current_wallpaper()
+        sys.exit(0 if current and mirror_login_background(current) else 1)
     elif action == "set-theme" and argument:
         set_theme(argument)
     elif action == "push-terminal-palette" and argument:

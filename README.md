@@ -130,7 +130,8 @@ packages and effects for the webcam in any call. A pet lives on the bar, and
 
 **The lock shows what is playing**: the cover blurred behind it and the
 lyrics in time. **With an infrared camera it opens for your face.** The login
-screen and the boot splash are the same design, before there is a session.
+screen, over the same wallpaper, and the boot splash are the same design,
+before there is a session.
 
 ## Installation
 
