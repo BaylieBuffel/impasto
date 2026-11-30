@@ -53,6 +53,20 @@ hl.window_rule({
 })
 
 
+-- · the key sheet in a window, floated and sized the same way.
+hl.window_rule({
+    name  = "quickshell-keys",
+    match = {
+        class = "^(org\\.quickshell)$",
+        title = "^(Keys)$",
+    },
+
+    float  = true,
+    center = true,
+    size   = {1240, 820},
+})
+
+
 -- · the steam deck's window, another regular toplevel. The title is set by
 -- · steamdeck/SteamDeckWindow.qml, and the device's name is drawn inside, so
 -- · the match stays the same wherever it points.
