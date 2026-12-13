@@ -11,10 +11,10 @@
 --     local apps = require("modules.programs")
 
 return {
-    terminal     = "kitty",
-    file_manager = "nautilus --new-window",
+    terminal = "kitty",
+    file_manager = "luciole",
 
     -- The system default browser (LibreWolf).
     -- browser      = [[gtk-launch "$(xdg-settings get default-web-browser)"]],
-    browser      = "/usr/lib/librewolf/librewolf %u",
+    browser = "/usr/lib/librewolf/librewolf",
 }

@@ -53,7 +53,7 @@ hl.config({
 hl.config({
     decoration = {
         -- rounding_power 2 is a circular arc, like a QML Rectangle's corner.
-        rounding       = 22,
+        rounding       = 0,
         rounding_power = 2,
 
         active_opacity   = 1.0,

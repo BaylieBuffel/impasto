@@ -494,6 +494,8 @@ QtObject {
             "Listen": "Escuchar",
             "Keep awake": "Mantener despierto",
             "No idle lock": "Sin bloqueo por inactividad",
+            "Dim": "Atenuar",
+            "Lights at 1%": "Luces al 1 %",
             "Idle as set": "Inactividad según ajustes",
             "The top row": "La fila de arriba",
             "The top row: click to choose its buttons": "La fila de arriba: haz clic para elegir sus botones",

@@ -306,6 +306,12 @@ Singleton {
             action: () => SunsetService.toggle()
         },
         Toggle {
+            key: "dim"; icon: "󰖔"; label: Tr.t("Dim")
+            detail: DimService.on ? Tr.t("Lights at 1%") : Tr.t("Off")
+            active: DimService.on
+            action: () => DimService.toggle()
+        },
+        Toggle {
             key: "output"; icon: AudioService.icon; label: Tr.t("Output")
             detail: AudioService.muted ? Tr.t("Muted") : `${AudioService.volume}%`
             active: !AudioService.muted

@@ -150,6 +150,8 @@ Singleton {
     readonly property alias cursorSize: config.cursorSize
     readonly property alias shakeToFind: config.shakeToFind
     readonly property alias nightLight: config.nightLight
+    readonly property alias dimmed: config.dimmed
+    readonly property alias dimmedFrom: config.dimmedFrom
     readonly property alias nightTemperature: config.nightTemperature
     readonly property alias powerTileProfile: config.powerTileProfile
     readonly property alias brightnessBelowFloor: config.brightnessBelowFloor
@@ -378,7 +380,7 @@ Singleton {
         "displays", "lidPolicy", "workspaceMode", "workspaceNumbers",
         "userName", "userAvatar", "language", "keyboard", "weatherPlace", "githubUser", "markets",
         "emojiTone",
-        "doNotDisturb", "nightLight", "nightTemperature", "barHidden", "desktopHidden",
+        "doNotDisturb", "nightLight", "nightTemperature", "dimmed", "dimmedFrom", "barHidden", "desktopHidden",
         "gameMode", "powerTileProfile", "brightnessBelowFloor", "themeTargets", "calendarLinks",
         "cameraEnabled", "cameraEffect", "cameraReactions", "wallpaperFavourites",
         "recorderAudio", "captureShape", "captureKind"
@@ -1004,6 +1006,11 @@ Singleton {
         // warm. `SunsetService` drives hyprsunset.
         property bool nightLight: false
         property int nightTemperature: 4000
+
+        // Screens and fan lights at their lowest (`DimService`), and the
+        // levels to go back to: `{ fans, screens: { name: percent } }`.
+        property bool dimmed: false
+        property var dimmedFrom: null
 
         // The profile the power tile's press goes to from balanced: the last
         // one picked that is not balanced. Saver first, the one a laptop

@@ -34,6 +34,21 @@ hl.window_rule({
     no_focus = true,
 })
 
+-- · no blur or shadow on floating XWayland windows: their menus, tooltips and
+-- · dropdowns (Electron, Steam, Wine, Java) draw their own transparent margin
+-- · and give no geometry hint, so both would fill that margin and frame the
+-- · popup in a see-through outline.
+hl.window_rule({
+    name  = "xwayland-popup-margins",
+    match = {
+        xwayland = true,
+        float    = true,
+    },
+
+    no_blur   = true,
+    no_shadow = true,
+})
+
 
 -- ── SHELL ───────────────────────────────────────────────────────────────────
 
