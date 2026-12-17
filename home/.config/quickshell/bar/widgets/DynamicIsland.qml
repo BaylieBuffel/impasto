@@ -8,6 +8,7 @@
 // ╰──────────────────────────────────────────────────────────────────────────╯
 
 import QtQuick
+import QtQuick.Dialogs
 
 import Quickshell
 import "../../theme"
@@ -697,7 +698,39 @@ Rectangle {
 
     Component {
         id: machinesPanel
-        MachinesPanel { onClosed: root.close() }
+        MachinesPanel {
+            onClosed: root.close()
+            onBrowse: {
+                root.close()
+                imagePicker.open()
+            }
+        }
+    }
+
+    // The machines panel's picker. It needs a window to belong to and takes
+    // the keyboard, which closes the panel, so it lives here and the panel is
+    // opened again once it has gone, on whichever screen is live by then.
+    FileDialog {
+        id: imagePicker
+
+        title: Tr.t("Choose an ISO image")
+        nameFilters: [`${Tr.t("Disc images")} (*.iso *.ISO)`]
+        onAccepted: VmService.image = decodeURIComponent(String(imagePicker.selectedFile).replace("file://", ""))
+        onVisibleChanged: if (!imagePicker.visible) imageReturn.restart()
+    }
+
+    // After the picker's window has given the keyboard back, or losing it
+    // would close the panel at once.
+    Timer {
+        id: imageReturn
+
+        interval: 150
+        onTriggered: {
+            if (ModuleService.shownPanel === "machines")
+                return
+            VmService.returning = true
+            ModuleService.togglePanel("machines")
+        }
     }
 
     Component {

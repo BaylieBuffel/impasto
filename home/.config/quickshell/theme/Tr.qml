@@ -534,6 +534,7 @@ QtObject {
 
             "System statistics": "Estadísticas del sistema",
             "Workspace overview": "Vista de espacios",
+            "Scroll overview": "Vista desplazable",
             "Session menu": "Menú de sesión",
             "Lock the screen": "Bloquear la pantalla",
             "Task board": "Tablero de tareas",
@@ -580,6 +581,16 @@ QtObject {
             "Disk": "Disco",
             "disk": "de disco",
             "Download and create": "Descargar y crear",
+            "Create": "Crear",
+            "Local ISO": "ISO local",
+            "An image on this disk": "Una imagen de este disco",
+            "No image chosen": "Ninguna imagen elegida",
+            "Choose an ISO…": "Elegir una ISO…",
+            "Choose another…": "Elegir otra…",
+            "Choose an ISO image": "Elige una imagen ISO",
+            "Disc images": "Imágenes de disco",
+            "The image stays where it is. Keep it there until the system is installed.": "La imagen se queda donde está. No la muevas hasta instalar el sistema.",
+            "Once Windows is up, run spice-guest-tools from its GUEST_TOOLS disc to change the resolution.": "Con Windows en marcha, ejecuta spice-guest-tools desde su disco GUEST_TOOLS para cambiar la resolución.",
             "Systems from quickget": "Sistemas de quickget",
             "Close a machine's window and it keeps running": "Al cerrar la ventana de una máquina, sigue en marcha",
             "Virtual machines": "Máquinas virtuales",
@@ -929,6 +940,8 @@ QtObject {
             "Shadow": "Sombra",
             "Lifted off the wallpaper": "Despegadas del fondo",
             "Flat": "Planas",
+            "Neon glow": "Brillo neón",
+            "Glowing edges in the accent": "Bordes que brillan en el color de acento",
 
             "Interface": "Interfaz",
             "Everything Quickshell draws.":
@@ -1337,8 +1350,8 @@ QtObject {
                 "Cómo se dibuja la barra alrededor de la isla.",
             "How the top bar is drawn, what it carries and its workspaces.":
                 "Cómo se dibuja la barra superior, qué lleva y sus espacios de trabajo.",
-            "Inactive opacity fades the windows without focus. Blur shows behind anything translucent, such as the terminal. Refraction (a Hyprland plugin, tuned in look.lua) frosts and bends what is behind a window, like wet glass.":
-                "La opacidad inactiva atenúa las ventanas sin foco. El desenfoque se ve detrás de todo lo translúcido, como el terminal. La refracción (un plugin de Hyprland, ajustado en look.lua) esmerila y curva lo que hay detrás de una ventana, como cristal mojado.",
+            "Inactive opacity fades the windows without focus. Blur shows behind anything translucent, such as the terminal. Refraction (a Hyprland plugin, tuned in look.lua) frosts and bends what is behind a window, like wet glass. Neon glow lights every border in the accent and makes the focused window glow in place of its shadow.":
+                "La opacidad inactiva atenúa las ventanas sin foco. El desenfoque se ve detrás de todo lo translúcido, como el terminal. La refracción (un plugin de Hyprland, ajustado en look.lua) esmerila y curva lo que hay detrás de una ventana, como cristal mojado. El brillo neón ilumina cada borde con el color de acento y hace brillar la ventana enfocada en lugar de su sombra.",
             "Look them up": "Buscarlas",
             "Looked up on lrclib.net by title and artist, which needs no account. They show in the island's glance and its media card, in the desktop's lyrics widget and on the lock screen when it is set to show them.":
                 "Se buscan en lrclib.net por título y artista, sin necesidad de cuenta. Aparecen en el vistazo de la isla y en su tarjeta de música, en el widget de letras del escritorio y en la pantalla de bloqueo cuando está configurada para mostrarlas.",
@@ -1456,6 +1469,8 @@ QtObject {
                 "%1 de los repositorios según la última sincronización",
             "%1 from the AUR": "%1 del AUR",
             "the AUR did not answer": "el AUR no respondió",
+            "%1 held back": "%1 retenidos",
+            "held back": "retenido",
             "checking…": "comprobando…",
             "checked %1": "comprobado %1",
             "Installed with %1, in a terminal": "Se instala con %1, en una terminal",

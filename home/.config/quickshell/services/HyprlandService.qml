@@ -460,6 +460,13 @@ QtObject {
         Hyprland.dispatch(`hl.dsp.workspace.toggle_special("${name}")`)
     }
 
+    // The scroll overview plugin (`plugins.lua`) on every screen at once, as
+    // SUPER + D does. Nothing happens while `./setup plugins` has not built it.
+    function toggleScrollOverview(): void {
+        Hyprland.dispatch(`function() if hl.plugin.scrolloverview ~= nil then`
+            + ` hl.plugin.scrolloverview.overview("toggle all") end end`)
+    }
+
     // A scratchpad as its key opens it (`keybinds.lua`): its command started
     // on it first when it holds no window, then shown or hidden.
     function toggleScratchpad(name: string, command: string): void {

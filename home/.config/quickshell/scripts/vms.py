@@ -16,6 +16,9 @@
     create OS RELEASE [EDITION] [--cores N] [--ram G] [--disk G]
                                   fetch and configure one; prints a progress
                                   line per step and a last line with its name
+    import KIND ISO [--title T] [--cores N] [--ram G] [--disk G]
+                                  one from an image on this disk, which stays
+                                  where it is; KIND is one of KINDS
     start NAME                    boot it without a window
     open NAME                     a SPICE window on a running machine
     pause NAME | resume NAME      freeze it in place, or carry on
@@ -33,6 +36,7 @@ opened, closed and opened again without stopping one. The QEMU monitor socket
 quickemu leaves in the directory answers for pausing and status.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -41,6 +45,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from typing import NoReturn
 
@@ -52,7 +57,20 @@ CATALOG = os.path.join(CACHE, "impasto", "vm-catalog.json")
 # How old the cached catalogue may be before it is fetched again.
 CATALOG_AGE = 7 * 24 * 3600
 
+DRIVERS = ("https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/"
+           "stable-virtio/virtio-win.iso")
+
+# The SPICE guest tools: the display driver and the agent a Windows needs to
+# change resolution and share the clipboard. One version, known by its sum.
+TOOLS_URL = ("https://www.spice-space.org/download/windows/spice-guest-tools/"
+             "spice-guest-tools-0.141/spice-guest-tools-0.141.exe")
+TOOLS_SUM = "b5be0754802bcd7f7fe0ccdb877f8a6224ba13a2af7d84eb087a89b3b0237da2"
+TOOLS = os.path.join(CACHE, "impasto", "spice-guest-tools-0.141.exe")
+
 NAME = re.compile(r"[A-Za-z0-9._-]+")
+# What an image of one's own may hold. quickget tells the guest from the file's
+# name, so the link it is given is called after one of these.
+KINDS = ("linux", "windows", "windows-server", "freebsd")
 # A catalogue word: a Windows edition is a language, with spaces and brackets.
 WORD = re.compile(r"[A-Za-z0-9._() -]+")
 LINE = re.compile(r'^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"?(.*?)"?\s*$')
@@ -305,6 +323,157 @@ def cmd_create(args):
         fail("create needs a system and a release")
     system, release = args[0], args[1]
     edition = args[2] if len(args) > 2 else ""
+    make(["quickget", system, release] + ([edition] if edition else []),
+         {"impasto_os": system, "impasto_release": release, "impasto_edition": edition},
+         title, cores, ram, disk)
+
+
+def is_image(path):
+    """Whether a file is a disc image: ISO 9660 names itself at 32 KiB."""
+    try:
+        with open(path, "rb") as source:
+            source.seek(0x8001)
+            return source.read(5) == b"CD001"
+    except OSError:
+        return False
+
+
+def cmd_import(args):
+    cores = option(args, "--cores", "")
+    ram = option(args, "--ram", "")
+    disk = option(args, "--disk", "")
+    title = option(args, "--title", "")
+    if len(args) < 2 or args[0] not in KINDS:
+        fail("import needs " + ", ".join(KINDS) + " and an image")
+    kind, image = args[0], os.path.abspath(args[1])
+    if not os.path.isfile(image):
+        fail(f"no file at {image}")
+    if not is_image(image):
+        fail(f"{os.path.basename(image)} is not a disc image")
+    stem = os.path.splitext(os.path.basename(image))[0]
+    base = re.sub(r"[^A-Za-z0-9._-]+", "-", stem).strip("-.")[:48] or "machine"
+    name, count = base, 2
+    while os.path.lexists(os.path.join(HOME, name)) or os.path.lexists(os.path.join(HOME, f"{name}.conf")):
+        name, count = f"{base}-{count}", count + 1
+    # quickget moves the image it is given into the machine's directory; a
+    # link is moved in its place, and deleting the machine takes only that.
+    with tempfile.TemporaryDirectory() as folder:
+        # Every Windows goes in as a server: quickemu gives those a SATA disk
+        # and an Intel network card, which Windows knows. The others get virtio
+        # ones, and setup sees no disk without 800 MB of drivers.
+        guest = "windows-server" if kind == "windows" else kind
+        link = os.path.join(folder, f"{guest}.iso")
+        os.symlink(image, link)
+        make(["quickget", "--create-config", name, link],
+             {"impasto_os": kind, "impasto_release": "", "impasto_edition": ""},
+             title or stem, cores, ram, disk,
+             (lambda made: companion(made, kind == "windows" and not has_answers(image)))
+             if guest == "windows-server" else None)
+
+
+def has_answers(image):
+    """Whether a Windows image brings its own answers, as tiny11 does."""
+    try:
+        listing = subprocess.run(["7z", "l", "-ba", image, "autounattend.xml"],
+                                 capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "autounattend.xml" in listing.lower()
+
+
+def guest_tools():
+    """The guest tools' installer, fetched once and kept; "" without it."""
+    def intact(path):
+        try:
+            with open(path, "rb") as source:
+                return hashlib.sha256(source.read()).hexdigest() == TOOLS_SUM
+        except OSError:
+            return False
+
+    if intact(TOOLS):
+        return TOOLS
+    partial = TOOLS + ".tmp"
+    try:
+        os.makedirs(os.path.dirname(TOOLS), exist_ok=True)
+        subprocess.run(["curl", "--disable", "--fail", "--silent", "--location",
+                        "--proto", "=https", "--max-time", "300",
+                        "--output", partial, TOOLS_URL],
+                       capture_output=True, timeout=310)
+        if intact(partial):
+            os.replace(partial, TOOLS)
+            return TOOLS
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return ""
+
+
+def companion(name, skip_checks):
+    """The disc beside a Windows image: the guest tools, to install once it is
+    up, and, unless the image brings its own, the answers for its setup."""
+    with tempfile.TemporaryDirectory() as folder:
+        tools_path = guest_tools()
+        if tools_path:
+            shutil.copyfile(tools_path, os.path.join(folder, "spice-guest-tools.exe"))
+        else:
+            # Said, not fatal: the machine installs and runs without them.
+            say({"error": "could not download the guest tools; the machine was made without them"})
+        if skip_checks:
+            with open(os.path.join(folder, "autounattend.xml"), "w", encoding="utf-8") as target:
+                target.write(answers())
+        if not os.listdir(folder):
+            return {}
+        disc = f"{name}/guest-tools.iso"
+        try:
+            made = subprocess.run(["mkisofs", "-quiet", "-J", "-r", "-V", "GUEST_TOOLS",
+                                   "-o", disc, folder],
+                                  cwd=HOME, capture_output=True, timeout=60).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            made = False
+    if not made:
+        say({"error": "could not make the guest tools disc"})
+    return {"fixed_iso": disc} if made else {}
+
+
+def answers():
+    """Answers that have Windows 11 setup skip its hardware checks, which a
+    machine here does not pass; everything else is still asked."""
+    checks = "".join(
+        f'<RunSynchronousCommand wcm:action="add"><Order>{order}</Order>'
+        f"<Path>reg add HKLM\\SYSTEM\\Setup\\LabConfig /v {check} /t REG_DWORD /d 1 /f</Path>"
+        "</RunSynchronousCommand>"
+        for order, check in enumerate(("BypassTPMCheck", "BypassSecureBootCheck",
+                                       "BypassRAMCheck", "BypassCPUCheck"), 1))
+    return ('<?xml version="1.0" encoding="utf-8"?>\n'
+            '<unattend xmlns="urn:schemas-microsoft-com:unattend" '
+            'xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">'
+            '<settings pass="windowsPE"><component name="Microsoft-Windows-Setup" '
+            'processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" '
+            'language="neutral" versionScope="nonSxS">'
+            "<UserData><ProductKey><Key /></ProductKey></UserData>"
+            f"<RunSynchronous>{checks}</RunSynchronous>"
+            "</component></settings></unattend>\n")
+
+
+def drivers_url():
+    """Where the stable drivers are: the host redirects to plain http, so each
+    step is followed by hand and kept on https."""
+    url = DRIVERS
+    for _ in range(5):
+        try:
+            step = subprocess.run(["curl", "--disable", "--silent", "--head", "--max-time", "20",
+                                   "--output", os.devnull, "--write-out", "%{redirect_url}", url],
+                                  capture_output=True, text=True, timeout=30).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            break
+        if not step:
+            break
+        url = re.sub(r"^http://", "https://", step)
+    return url
+
+
+def make(command, changes, title, cores, ram, disk, extra=None):
+    """Run quickget, say how far it is, and finish the machine it wrote;
+    `extra` takes its name and gives more to set in the configuration."""
     os.makedirs(HOME, exist_ok=True)
     # quickget names the machine; the new configuration is the one that was
     # not there before. Until it writes one there is only a directory, so a
@@ -315,9 +484,12 @@ def cmd_create(args):
     def made():
         return sorted(set(names()) - before)
 
-    child = subprocess.Popen(["quickget", system, release] + ([edition] if edition else []),
-                             cwd=HOME, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, start_new_session=True)
+    def launch(command):
+        return subprocess.Popen(command, cwd=HOME, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                start_new_session=True)
+
+    child = launch(command)
 
     def clear():
         """Take away what an unfinished fetch left behind."""
@@ -344,28 +516,33 @@ def cmd_create(args):
     signal.signal(signal.SIGTERM, give_up)
     signal.signal(signal.SIGINT, give_up)
 
-    last = -1.0
-    tail = []
-    pending = b""
-    while True:
-        chunk = os.read(child.stdout.fileno(), 4096) if child.stdout else b""
-        if not chunk:
-            break
-        pending += chunk
-        parts = re.split(rb"[\r\n]", pending)
-        pending = parts.pop()
-        for part in parts:
-            text = part.decode(errors="replace").strip()
-            if not text:
-                continue
-            tail = (tail + [text])[-6:]
-            found = PERCENT.findall(text)
-            if found:
-                value = min(100.0, float(found[-1])) / 100
-                if abs(value - last) >= 0.005:
-                    last = value
-                    say({"progress": round(value, 3)})
-    child.wait()
+    def follow():
+        """Say how far the child is until it ends; its last lines."""
+        last = -1.0
+        tail = []
+        pending = b""
+        while True:
+            chunk = os.read(child.stdout.fileno(), 4096) if child.stdout else b""
+            if not chunk:
+                break
+            pending += chunk
+            parts = re.split(rb"[\r\n]", pending)
+            pending = parts.pop()
+            for part in parts:
+                text = part.decode(errors="replace").strip()
+                if not text:
+                    continue
+                tail = (tail + [text])[-6:]
+                found = PERCENT.findall(text)
+                if found:
+                    value = min(100.0, float(found[-1])) / 100
+                    if abs(value - last) >= 0.005:
+                        last = value
+                        say({"progress": round(value, 3)})
+        child.wait()
+        return tail
+
+    tail = follow()
 
     new = made()
     if child.returncode != 0 or len(new) != 1:
@@ -373,8 +550,21 @@ def cmd_create(args):
         fail(tail[-1] if tail else "quickget failed")
     name = new[0]
     path = os.path.join(HOME, f"{name}.conf")
-    changes = {"impasto_os": system, "impasto_release": release,
-               "impasto_edition": edition, "impasto_title": title or name}
+    # The drivers' host answers quickget, which calls itself a browser, with a
+    # page asking whether it is one, and quickget keeps that page as the disc.
+    # Without the real one Windows setup sees no disk to install on.
+    drivers = read_conf(path).get("fixed_iso", "")
+    if os.path.basename(drivers) == "virtio-win.iso" and not is_image(os.path.join(HOME, drivers)):
+        child = launch(["curl", "--disable", "--fail", "--progress-bar", "--proto", "=https",
+                        "--output", drivers, drivers_url()])
+        tail = follow()
+        if child.returncode != 0 or not is_image(os.path.join(HOME, drivers)):
+            clear()
+            fail("could not download the Windows drivers")
+    # quickemu sources the file, so nothing in a title may mean anything to it.
+    changes = {**changes, "impasto_title": re.sub(r'["$`\\\x00-\x1f]', "", title) or name}
+    if extra:
+        changes.update(extra(name))
     if cores.isdigit():
         changes["cpu_cores"] = cores
     if re.fullmatch(r"\d+", ram):
@@ -500,6 +690,7 @@ def cmd_delete(args):
 
 COMMANDS = {
     "list": cmd_list, "catalog": cmd_catalog, "create": cmd_create,
+    "import": cmd_import,
     "start": cmd_start, "open": cmd_open, "pause": cmd_pause,
     "resume": cmd_resume, "stop": cmd_stop, "kill": cmd_kill,
     "snapshot": cmd_snapshot, "set": cmd_set, "delete": cmd_delete,

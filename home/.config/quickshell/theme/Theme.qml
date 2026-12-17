@@ -494,6 +494,15 @@ QtObject {
     readonly property real shadowOpacity: 0.5
     readonly property color shadowColor: "#000000"
 
+    // Neon edges (`CompositorService.neonChunk`): the narrowest border they
+    // draw, the reach and strength of the focused window's glow, how faint an
+    // unfocused border is, and how far round the wheel the gradient turns.
+    readonly property int neonBorder: 2
+    readonly property int neonRange: 22
+    readonly property real neonGlowOpacity: 0.85
+    readonly property real neonInactiveOpacity: 0.3
+    readonly property real neonHueShift: 0.15
+
     // Bar only. A Gaussian is at half strength on the edge of its source
     // shape, while Hyprland's shadow is at full strength against the window;
     // blurring a slightly grown copy moves the half-way point outside the

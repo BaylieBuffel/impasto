@@ -301,6 +301,14 @@ bind(mainMod .. " + Z",         hl.dsp.workspace.toggle_special("scratchpad"),
 bind(mainMod .. " + SHIFT + Z", scratchpad_send,
      { description = "Workspaces · Send the window to the scratchpad or back" })
 
+-- · the scroll overview (plugins.lua), once `./setup plugins` has built it;
+-- · the shell's own overview is SUPER + TAB
+if hl.plugin.scrolloverview ~= nil then
+    bind(mainMod .. " + D", function()
+        hl.plugin.scrolloverview.overview("toggle all")
+    end, { description = "Workspaces · Show or hide the scroll overview" })
+end
+
 
 -- ── SCREENS ─────────────────────────────────────────────────────────────────
 

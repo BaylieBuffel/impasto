@@ -20,20 +20,28 @@ import "../../components"
 // Two views behind one switch. Machines: a row each, its mark, its
 // resources and its state, with the answers that state allows, and one
 // opened out below it for its numbers, snapshots and removal. New: the
-// catalogue, a system on the left and on the right its versions, editions
-// and what the machine gets, then the fetch, whose progress takes the top of
+// catalogue, after an image of one's own, a system on the left and on the
+// right its versions, editions and what the machine gets, then the fetch, whose progress takes the top of
 // Machines until it is done.
 ColumnLayout {
     id: root
 
     signal closed()
+    // For a file picker, which the island holds: it outlives this panel.
+    signal browse()
 
     property string view: VmService.machines.length === 0 && VmService.fetching === null
         ? "new" : "machines"
 
     spacing: 14
 
-    Component.onCompleted: VmService.subscribe()
+    Component.onCompleted: {
+        VmService.subscribe()
+        if (VmService.returning) {
+            VmService.returning = false
+            root.view = "new"
+        }
+    }
     Component.onDestruction: VmService.release()
 
     onViewChanged: if (root.view === "new") VmService.loadCatalog()
@@ -652,8 +660,8 @@ ColumnLayout {
         visible: root.view === "new"
         spacing: 16
 
-        readonly property var systems: VmService.catalog.filter(system =>
-            search.text === "" || system.name.toLowerCase().includes(search.text.toLowerCase()))
+        readonly property var systems: [{ os: "local", name: Tr.t("Local ISO"), releases: [] }]
+            .concat(VmService.catalog).filter(system => search.text === "" || system.name.toLowerCase().includes(search.text.toLowerCase()))
 
         ListView {
             id: catalogList
@@ -719,7 +727,8 @@ ColumnLayout {
                     Text {
                         width: parent.width
                         elide: Text.ElideRight
-                        text: system.modelData.releases.slice().reverse().slice(0, 3)
+                        text: system.modelData.os === "local" ? Tr.t("An image on this disk")
+                            : system.modelData.releases.slice().reverse().slice(0, 3)
                             .map(entry => entry.release).join(" · ")
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeSmall
@@ -755,6 +764,10 @@ ColumnLayout {
             readonly property var editions: chosen.release?.editions ?? []
             property string edition: ""
 
+            // An image of one's own: what it holds, in place of a version.
+            readonly property bool local: chosen.system?.os === "local"
+            property string kind: VmService.kindOf(VmService.image)
+
             onSystemChanged: {
                 chosen.releaseIndex = 0
                 chosen.edition = ""
@@ -767,7 +780,7 @@ ColumnLayout {
 
             property int cores: Math.min(4, Math.max(1, Math.floor(VmService.hostCores / 2)))
             property int memory: Math.min(8, Math.max(2, Math.floor(VmService.hostMemory / 1073741824 / 2)))
-            property int disk: chosen.system?.os === "windows" ? 64 : 32
+            property int disk: (chosen.local ? chosen.kind : chosen.system?.os ?? "").startsWith("windows") ? 64 : 32
 
             ColumnLayout {
                 anchors.fill: parent
@@ -783,6 +796,7 @@ ColumnLayout {
                     }
 
                     Column {
+                        Layout.fillWidth: true
                         spacing: 2
 
                         Text {
@@ -794,7 +808,10 @@ ColumnLayout {
                         }
 
                         Text {
-                            text: [chosen.release?.release ?? "", chosen.edition].filter(part => part !== "").join(" · ")
+                            width: parent.width
+                            elide: Text.ElideMiddle
+                            text: chosen.local ? VmService.imageName || Tr.t("No image chosen")
+                                : [chosen.release?.release ?? "", chosen.edition].filter(part => part !== "").join(" · ")
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontSizeSmall
                             color: Theme.textMuted
@@ -802,7 +819,60 @@ ColumnLayout {
                     }
                 }
 
+                PillButton {
+                    visible: chosen.local
+                    text: VmService.image === "" ? Tr.t("Choose an ISO…") : Tr.t("Choose another…")
+                    icon: "󰝰"
+                    active: VmService.image === ""
+                    implicitHeight: 34
+                    onClicked: root.browse()
+                }
+
                 Text {
+                    visible: chosen.local
+                    text: Tr.t("System")
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.textMuted
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    visible: chosen.local
+                    spacing: 6
+
+                    Repeater {
+                        model: [
+                            { id: "linux", label: "Linux" },
+                            { id: "windows", label: "Windows" },
+                            { id: "windows-server", label: "Windows Server" },
+                            { id: "freebsd", label: "FreeBSD" }
+                        ]
+
+                        Chip {
+                            required property var modelData
+
+                            label: modelData.label
+                            picked: chosen.kind === modelData.id
+                            onPressed: chosen.kind = modelData.id
+                        }
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: chosen.local
+                    wrapMode: Text.WordWrap
+                    text: Tr.t("The image stays where it is. Keep it there until the system is installed.")
+                        + (chosen.kind.startsWith("windows")
+                            ? " " + Tr.t("Once Windows is up, run spice-guest-tools from its GUEST_TOOLS disc to change the resolution.") : "")
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.textMuted
+                }
+
+                Text {
+                    visible: !chosen.local
                     text: Tr.t("Version")
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeSmall
@@ -811,6 +881,7 @@ ColumnLayout {
 
                 Flow {
                     Layout.fillWidth: true
+                    visible: !chosen.local
                     spacing: 6
 
                     Repeater {
@@ -911,14 +982,19 @@ ColumnLayout {
                     }
 
                     PillButton {
-                        text: Tr.t("Download and create")
-                        icon: "󰇚"
+                        text: chosen.local ? Tr.t("Create") : Tr.t("Download and create")
+                        icon: chosen.local ? "󰐕" : "󰇚"
                         active: true
-                        enabled: VmService.ready && VmService.fetching === null && chosen.release !== null
+                        enabled: VmService.ready && VmService.fetching === null
+                            && (chosen.local ? VmService.image !== "" : chosen.release !== null)
                         implicitHeight: 34
                         onClicked: {
-                            VmService.create(chosen.system, chosen.release.release, chosen.edition,
-                                             chosen.cores, chosen.memory, chosen.disk)
+                            if (chosen.local)
+                                VmService.createFrom(VmService.image, chosen.kind,
+                                                     chosen.cores, chosen.memory, chosen.disk)
+                            else
+                                VmService.create(chosen.system, chosen.release.release, chosen.edition,
+                                                 chosen.cores, chosen.memory, chosen.disk)
                             root.view = "machines"
                         }
                     }

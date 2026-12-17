@@ -130,6 +130,7 @@ Singleton {
     readonly property alias dockShadow: config.dockShadow
     readonly property alias widgetShadow: config.widgetShadow
     readonly property alias windowGlass: config.windowGlass
+    readonly property alias windowNeon: config.windowNeon
     readonly property alias surfaceStyle: config.surfaceStyle
     readonly property alias desktopGround: config.desktopGround
     readonly property alias barSides: config.barSides
@@ -587,6 +588,10 @@ Singleton {
         // hyprglass. Dimmed in the settings when the plugin is not built;
         // `CompositorService` pushes it at login and after every reload.
         property bool windowGlass: false
+
+        // Neon edges: accent borders, and the focused window's shadow turned
+        // into a glow in the accent (`CompositorService.neonChunk`).
+        property bool windowNeon: false
 
         // The island's and the bar's ground: "classic" solid black,
         // "glass", the terminal's ground over the compositor's blur, or

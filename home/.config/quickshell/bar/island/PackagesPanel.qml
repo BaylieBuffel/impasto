@@ -194,6 +194,8 @@ ColumnLayout {
                 readonly property bool selected: ListView.view.currentIndex === row.index
                 readonly property bool aur: row.modelData.source === "aur"
                 readonly property bool update: root.view === "updates"
+                // In pacman.conf's IgnorePkg or IgnoreGroup: newer, but kept.
+                readonly property bool held: row.update && row.modelData.held === true
                 readonly property bool isInstalled: row.modelData.installed === true
                 readonly property bool hovered: rowHover.hovered
 
@@ -230,11 +232,12 @@ ColumnLayout {
 
                         Text {
                             anchors.centerIn: parent
-                            text: row.update ? "󰚰"
+                            text: row.held ? "󰏤"
+                                : row.update ? "󰚰"
                                 : (root.view === "find" && row.isInstalled ? "󰄬" : "󰏗")
                             font.family: Theme.fontMono
                             font.pixelSize: 13
-                            color: row.update || row.aur
+                            color: (row.update && !row.held) || row.aur
                                 || (root.view === "find" && row.isInstalled)
                                 ? Theme.accent : Theme.textMuted
                         }
@@ -279,6 +282,14 @@ ColumnLayout {
                                 font.weight: Font.DemiBold
                                 font.letterSpacing: 0.4
                                 color: row.aur ? Theme.accent : Theme.textMuted
+                            }
+
+                            Text {
+                                visible: row.held
+                                text: Tr.t("held back")
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeLabel
+                                color: Theme.textMuted
                             }
 
                             Text {
@@ -328,7 +339,7 @@ ColumnLayout {
                             text: row.modelData.to ?? ""
                             font.family: Theme.fontMono
                             font.pixelSize: Theme.fontSizeLabel
-                            color: Theme.text
+                            color: row.held ? Theme.textMuted : Theme.text
                         }
                     }
 
@@ -416,6 +427,8 @@ ColumnLayout {
                     const parts = [Tr.t(UpdatesService.tool === "pacman" ? "%1 from the repositories as of the last sync"
                         : "%1 from the repositories").arg(UpdatesService.count - aur)]
                     parts.push(UpdatesService.aur ? Tr.t("%1 from the AUR").arg(aur) : Tr.t("the AUR did not answer"))
+                    if (UpdatesService.held.length > 0)
+                        parts.push(Tr.t("%1 held back").arg(UpdatesService.held.length))
                     if (UpdatesService.checking)
                         parts.push(Tr.t("checking…"))
                     else if (UpdatesService.age !== "")

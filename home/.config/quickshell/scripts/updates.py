@@ -16,10 +16,14 @@ reports against the last sync. The report says which one answered.
 
 Foreign packages are looked up over the AUR RPC in batches and compared with
 `vercmp`; offline, the AUR part is left out. Upgrades run in a terminal, never
-from here. With no pacman at all the result is unavailable and the module is
+from here.
+
+Packages pacman.conf holds back (IgnorePkg, IgnoreGroup) are reported apart,
+under `held`: an upgrade would skip them, so they are not counted. With no pacman at all the result is unavailable and the module is
 hidden.
 """
 
+import fnmatch
 import json
 import os
 import shutil
@@ -51,14 +55,43 @@ def run(command, timeout=120):
 
 
 def parse(text, source):
-    """'linux 6.9-1 -> 6.10-1' is the package, what it is, what it will be."""
+    """'linux 6.9-1 -> 6.10-1' is the package, what it is, what it will be.
+
+    pacman marks a package in IgnorePkg with a trailing '[ignored]'."""
     rows = []
     for line in text.splitlines():
         parts = line.split()
         if len(parts) >= 4 and parts[2] == "->":
             rows.append({"name": parts[0], "from": parts[1],
-                         "to": parts[3], "source": source})
+                         "to": parts[3], "source": source,
+                         "held": "[ignored]" in parts[4:]})
     return rows
+
+
+def conf(option):
+    """Values of a pacman.conf option, one per line, Include files followed."""
+    if not shutil.which("pacman-conf"):
+        return []
+    result = run(["pacman-conf", option], timeout=10)
+    if result is None or result.returncode != 0:
+        return []
+    return result.stdout.split()
+
+
+def held_back():
+    """Patterns and names pacman.conf tells an upgrade to skip.
+
+    IgnorePkg takes glob patterns; IgnoreGroup is expanded into its members,
+    from the sync databases and from what is installed."""
+    patterns = conf("IgnorePkg")
+    names = set()
+    for group in conf("IgnoreGroup"):
+        for flag in ("-Sgq", "-Qgq"):
+            result = run(["pacman", flag, group], timeout=30)
+            if result is not None and result.returncode == 0:
+                names.update(result.stdout.split())
+    return lambda name: name in names or any(
+        fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
 
 
 def repositories():
@@ -117,7 +150,7 @@ def aur():
     # A foreign package the AUR has never heard of is a local build, and
     # there is nothing to compare it with.
     return [{"name": name, "from": mine[name], "to": remote[name],
-             "source": "aur"}
+             "source": "aur", "held": False}
             for name in names
             if remote.get(name) and remote[name] != mine[name]
             and newer(remote[name], mine[name])]
@@ -131,7 +164,12 @@ def main():
         return
 
     remote = aur()
-    updates = rows + (remote or [])
+    ignored = held_back()
+    every = rows + (remote or [])
+    for row in every:
+        row["held"] = row["held"] or ignored(row["name"])
+    updates = [row for row in every if not row["held"]]
+    held = [row for row in every if row["held"]]
     print(json.dumps({
         "available": True,
         "tool": tool,
@@ -139,6 +177,7 @@ def main():
         "count": len(updates),
         "packages": [row["name"] for row in updates[:LISTED]],
         "updates": updates,
+        "held": held,
     }))
 
 

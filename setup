@@ -1044,13 +1044,14 @@ verb_plugins() {
         say 'built by the first Hyprland session: a terminal asks for your password there'
         return 0
     fi
-    say 'building shake to find and glass: your password, once'
+    say 'building shake to find, glass and the scroll overview: your password, once'
     if (( ! DRY )); then hold_sudo; fi
     # The headers first, and a rebuild of what is there when Hyprland has
     # changed under it, even by a package rebuild of the same version.
     act hyprpm update
     plugin dynamic-cursors https://github.com/virtcode/hypr-dynamic-cursors
     plugin hyprglass https://github.com/hyprnux/hyprglass
+    plugin scrolloverview https://github.com/yayuuu/hyprland-scroll-overview
     act hyprpm reload
     # hyprpm keys its headers on Hyprland's commit alone, so a rebuild of the
     # same version against new libraries keeps stale ones and every plugin is
@@ -1130,7 +1131,7 @@ verb_report() {
     fi
     say "left     the login screen, the PAM rules for face unlock, the boot splash — ./setup system"
     if ! { command -v hyprpm >/dev/null 2>&1 && hyprpm list 2>/dev/null | grep -qi hyprglass; }; then
-        say "left     the plugins: glass on the windows, shake to find the pointer — ./setup plugins"
+        say "left     the plugins: glass on the windows, shake to find the pointer, the scroll overview — ./setup plugins"
     fi
     names=()
     for package in defaults cursors spotify vscodium nautilus vesktop face camera splash; do
@@ -1995,7 +1996,7 @@ parts() {
             case ${PARTS[i]%%:*} in
                 packages) note="$pacman from the repositories, $aur from the AUR" ;;
                 system)   note='sddm, unless this machine already has one' ;;
-                plugins)  note='shake to find · glass on the windows' ;;
+                plugins)  note='shake to find · glass on the windows · scroll overview' ;;
                 extras)   note='Nautilus, VSCodium, Vesktop, Spotify, GTK, your face, the camera, the lighting, the boot splash' ;;
             esac
             if (( on[i] )); then box="$ACCENT◉$OFF"; else box="$FAINT○$OFF"; fi

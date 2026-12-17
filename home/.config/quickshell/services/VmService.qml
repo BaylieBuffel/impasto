@@ -212,6 +212,39 @@ Singleton {
         root.fetcher.running = true
     }
 
+    // ── ONE FROM AN IMAGE ───────────────────────────────────────────────────
+
+    // The image chosen for the next machine. Its picker takes the keyboard,
+    // which closes the panel, so the island holds the picker, the choice waits
+    // here, and `returning` has the panel open again where it was left.
+    property string image: ""
+    property bool returning: false
+
+    readonly property string imageName: root.image.split("/").pop()
+
+    // What the file's name says it holds; the panel lets it be corrected.
+    function kindOf(image: string): string {
+        const name = image.split("/").pop().toLowerCase()
+        if (/freebsd|ghostbsd/.test(name))
+            return "freebsd"
+        if (/windows[-_ ]?server|server_eval|eval_oemret/.test(name))
+            return "windows-server"
+        return /^win|windows|tiny1[01]|nano11/.test(name) ? "windows" : "linux"
+    }
+
+    function createFrom(image: string, kind: string, cores: int, memory: int, disk: int): void {
+        if (root.fetcher.running)
+            return
+        root.error = ""
+        const title = root.imageName.replace(/\.iso$/i, "")
+        root.fetching = { title: title, os: kind, release: "", edition: "", progress: 0 }
+        root.fetcher.command = [root.script, "import", kind, image,
+            "--cores", String(cores), "--ram", String(memory),
+            "--disk", String(disk), "--title", title]
+        root.fetcher.running = true
+        root.image = ""
+    }
+
     function cancelCreate(): void {
         if (root.fetcher.running)
             root.fetcher.signal(15)
@@ -241,6 +274,10 @@ Singleton {
     })
 
     function mark(system: string): string {
+        if (system === "local")
+            return "󰗮"
+        if (system === "linux")
+            return "󰌽"
         return root.marks[system] ?? "󰍹"
     }
 }

@@ -179,7 +179,9 @@ Singleton {
 
     readonly property var rows: {
         if (root.view === "updates")
-            return UpdatesService.updates.filter(row => root.matches(row)).map(row =>
+            // Held-back packages last: listed, but an upgrade skips them.
+            return UpdatesService.updates.concat(UpdatesService.held)
+                .filter(row => root.matches(row)).map(row =>
                 Object.assign({ description: root.descriptions[row.name] ?? "",
                                 installed: true }, row))
         if (root.view === "installed") {

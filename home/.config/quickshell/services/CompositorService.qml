@@ -97,6 +97,10 @@ Singleton {
         const kept = Object.assign({}, root.store ?? ({}), root.keyboard ?? ({}))
         if (SettingsService.gameMode)
             kept["decoration:blur:enabled"] = "false"
+        // Neon edges need a border to light: at least `neonBorder` wide.
+        if (SettingsService.windowNeon
+                && !(Number(kept["general:border_size"]) >= Theme.neonBorder))
+            kept["general:border_size"] = String(Theme.neonBorder)
         if (Object.keys(kept).length === 0) {
             root.load()
             return
@@ -204,14 +208,28 @@ Singleton {
     // re-pushed after every reload, so disabling the shadow would also
     // disable the glass. While glass is on, the decoration stays enabled but
     // invisible (range 0, alpha 0).
+    //
+    // Neon edges take the decoration over: the focused window's shadow
+    // becomes a glow in the accent, and unfocused windows cast none.
     function shadowChunk(): string {
+        if (root.glowOn())
+            return `hl.config({ decoration = { shadow = { `
+                 + `enabled = true, range = ${Theme.neonRange}, render_power = 2, `
+                 + `color = "${root.rgbaOf(Theme.accent, Theme.neonGlowOpacity)}", `
+                 + `color_inactive = "rgba(00000000)" } } })`
         const drawn = SettingsService.windowShadow && !SettingsService.gameMode
-        const alpha = drawn ? Math.round(Theme.shadowOpacity * 255)
-                                  .toString(16).padStart(2, "0") : "00"
+        const colour = drawn ? root.rgbaOf(Qt.rgba(0, 0, 0, 1), Theme.shadowOpacity) : "rgba(00000000)"
         return `hl.config({ decoration = { shadow = { `
              + `enabled = ${drawn || root.glassOn()}, `
              + `range = ${drawn ? Theme.shadowRange : 0}, render_power = 3, `
-             + `color = "rgba(000000${alpha})" } } })`
+             + `color = "${colour}", color_inactive = "${colour}" } } })`
+    }
+
+    // Hyprland's `rgba(rrggbbaa)` for a colour and an opacity from 0 to 1.
+    function rgbaOf(colour: color, alpha: real): string {
+        const hex = channel => Math.round(Math.max(0, Math.min(1, channel)) * 255)
+                                   .toString(16).padStart(2, "0")
+        return `rgba(${hex(colour.r)}${hex(colour.g)}${hex(colour.b)}${hex(alpha)})`
     }
 
     function applyShadow(): void {
@@ -237,6 +255,7 @@ Singleton {
             if (event.name === "configreloaded") {
                 root.applyAnimations()
                 root.applyShadow()
+                root.applyNeon()
                 root.applyStore()
                 root.applyCursor()
                 root.applyShake()
@@ -249,6 +268,7 @@ Singleton {
     Component.onCompleted: {
         root.applyAnimations()
         root.applyShadow()
+        root.applyNeon()
         // The settings file loads asynchronously, so the store is usually
         // still empty here and `onStoreChanged` does the real push; this
         // still reads the compositor's current values once.
@@ -427,4 +447,69 @@ Singleton {
 
     onSolidGroundChanged: root.applyGround()
     onDockSeeThroughChanged: root.applyGround()
+
+    // ── NEON EDGES ──────────────────────────────────────────────────────────
+    //
+    // The focused window's border runs from the accent to a neighbouring hue
+    // and glows (see `shadowChunk`); unfocused borders are the accent, faint.
+    // `look.lua` draws no border, so `applyStore` widens it while this is
+    // on. Game mode keeps the edges but drops the glow, as it drops shadows.
+    // Turning it off reloads, which reads back the border `look.lua` sets.
+    function glowOn(): bool {
+        return SettingsService.windowNeon && !SettingsService.gameMode
+    }
+
+    // The accent turned round the colour wheel and fully saturated, so even
+    // a muted wallpaper accent makes a gradient that reads as neon.
+    function neonPartner(colour: color): color {
+        const hue = colour.hslHue < 0 ? 0 : colour.hslHue
+        return Qt.hsla((hue + Theme.neonHueShift) % 1, 1,
+            Math.max(0.45, Math.min(0.65, colour.hslLightness)), 1)
+    }
+
+    function neonChunk(): string {
+        const accent = Theme.accent
+        return `hl.config({ general = { col = { `
+             + `active_border = { colors = { "${root.rgbaOf(accent, 1)}", `
+             + `"${root.rgbaOf(root.neonPartner(accent), 1)}" }, angle = 45 }, `
+             + `inactive_border = "${root.rgbaOf(accent, Theme.neonInactiveOpacity)}" } } })`
+    }
+
+    function applyNeon(): void {
+        if (!SettingsService.windowNeon)
+            return
+        root.neonSetter.command = ["hyprctl", "eval", root.neonChunk()]
+        root.neonSetter.running = true
+    }
+
+    readonly property Process neonSetter: Process {}
+
+    readonly property bool windowNeon: SettingsService.windowNeon
+
+    onWindowNeonChanged: {
+        if (!root.windowNeon) {
+            root.reloader.running = true
+            return
+        }
+        root.applyNeon()
+        root.applyShadow()
+        root.applyStore()
+    }
+
+    // The accent animates over `paletteTransition`; push once it settles.
+    readonly property Timer neonDebounce: Timer {
+        interval: 450
+        onTriggered: {
+            root.applyNeon()
+            if (root.glowOn())
+                root.applyShadow()
+        }
+    }
+
+    readonly property color neonAccent: Theme.accent
+
+    onNeonAccentChanged: {
+        if (SettingsService.windowNeon)
+            root.neonDebounce.restart()
+    }
 }

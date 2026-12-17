@@ -31,12 +31,16 @@ Item {
     // hyprglass, which replaces Hyprland's blur on the windows it draws.
     property bool glassed: false
     property bool lifted: false
+    // Neon edges: accent borders, and a glow round the focused window in
+    // place of its shadow.
+    property bool neon: false
     property string wallpaper: ""
 
     implicitHeight: 190
 
     // Hyprland clamps the radius to half the window height.
     readonly property real corner: Math.min(root.rounding, winHeight / 2)
+    readonly property int edge: root.neon ? Math.max(root.borderWidth, Theme.neonBorder) : root.borderWidth
 
     readonly property real winY: root.gapsOut
     readonly property real winHeight: screen.height - root.gapsOut * 2
@@ -95,11 +99,38 @@ Item {
         MultiEffect {
             anchors.fill: parent
             source: silhouette
-            visible: root.lifted
+            visible: root.lifted && !root.neon
             opacity: Theme.shadowOpacity
             blurEnabled: true
             blur: 1
             blurMax: (Theme.shadowRange - Theme.shadowSpread) * 2
+        }
+
+        // The neon glow: the focused window's silhouette in the accent.
+        Item {
+            id: glowShape
+
+            anchors.fill: parent
+            visible: false
+
+            Rectangle {
+                x: root.leftX - Theme.shadowSpread
+                y: root.winY - Theme.shadowSpread
+                width: root.winWidth + Theme.shadowSpread * 2
+                height: root.winHeight + Theme.shadowSpread * 2
+                radius: root.corner + Theme.shadowSpread
+                color: Theme.accent
+            }
+        }
+
+        MultiEffect {
+            anchors.fill: parent
+            source: glowShape
+            visible: root.neon
+            opacity: Theme.neonGlowOpacity
+            blurEnabled: true
+            blur: 1
+            blurMax: (Theme.neonRange - Theme.shadowSpread) * 2
         }
 
         // Focused window: a kitty terminal.
@@ -110,7 +141,7 @@ Item {
             height: root.winHeight
             radius: root.corner
             color: "transparent"
-            border.width: root.borderWidth
+            border.width: root.edge
             border.color: Theme.accent
             contentUnderBorder: true
 
@@ -212,8 +243,9 @@ Item {
             height: root.winHeight
             radius: root.corner
             color: Theme.surface
-            border.width: root.borderWidth
-            border.color: Theme.borderIn(QsWindow.window)
+            border.width: root.edge
+            border.color: root.neon ? Qt.alpha(Theme.accent, Theme.neonInactiveOpacity)
+                                    : Theme.borderIn(QsWindow.window)
             contentUnderBorder: true
             opacity: root.inactiveOpacity
 

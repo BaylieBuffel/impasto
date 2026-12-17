@@ -35,6 +35,9 @@ Singleton {
     // `{ name, from, to, source }`, source "repo" or "aur". `packages` holds
     // only the first few names, for the module's single line.
     property var updates: []
+    // Same shape: newer versions pacman.conf holds back (IgnorePkg,
+    // IgnoreGroup). An upgrade skips them, so they are not in `count`.
+    property var held: []
     // Whether the AUR answered; offline the count covers the repositories only.
     property bool aur: false
     property string tool: ""
@@ -105,6 +108,7 @@ Singleton {
                 root.count = report.count ?? 0
                 root.packages = report.packages ?? []
                 root.updates = report.updates ?? []
+                root.held = report.held ?? []
                 root.aur = report.aur === true
                 root.tool = report.tool ?? ""
                 root.checkedAt = Date.now()

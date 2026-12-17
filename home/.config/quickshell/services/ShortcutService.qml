@@ -41,6 +41,7 @@ Singleton {
         { name: "workspaceNumber", label: "Hold Super",          description: "Shell · Show the workspace numbers while Super is held" },
         { name: "controls",       label: "Control centre",       description: "Shell · Open the control centre" },
         { name: "overview",       label: "Workspace overview",   description: "Shell · Open the workspace overview" },
+        { name: "scrollOverview", label: "Scroll overview",      description: "Workspaces · Show or hide the scroll overview" },
         { name: "settings",       label: "Settings",             description: "Shell · Open settings" },
         { name: "appearance",     label: "Appearance",           description: "Shell · Open appearance" },
         { name: "palette",        label: "Palette",              description: "Shell · Open the palette" },

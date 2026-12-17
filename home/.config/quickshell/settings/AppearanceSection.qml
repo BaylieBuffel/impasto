@@ -35,7 +35,7 @@ SettingsSection {
         { id: "qt", label: Tr.t("Qt and KDE") }, { id: "vesktop", label: "Vesktop" },
         { id: "spotify", label: "Spotify" }, { id: "vscodium", label: "VSCodium" },
         { id: "zen", label: "Zen" }, { id: "nautilus", label: "Nautilus" },
-        { id: "luciole", label: "Luciole" }
+        { id: "librewolf", label: "LibreWolf" }, { id: "luciole", label: "Luciole" }
     ]
 
     function themeTargetOn(id: string): bool {

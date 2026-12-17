@@ -460,6 +460,12 @@ ShellRoot {
     }
 
     GlobalShortcut {
+        name: "scrollOverview"
+        description: "Show or hide the scroll overview"
+        onPressed: HyprlandService.toggleScrollOverview()
+    }
+
+    GlobalShortcut {
         name: "stats"
         description: "Open the system statistics"
         onPressed: root.island?.toggle("stats")

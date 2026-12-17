@@ -92,10 +92,10 @@ monitor over DDC/CI.
 
 **The palette comes out of the painting.** Pick a wallpaper and its colours
 reach everything at once: the island and the widgets, the terminal, neovim,
-VSCodium, the GTK and Qt windows, Nautilus down to its folders, Vesktop, Zen
-and Spotify — and, over sk80ctl and OpenRGB, the keyboard, the mouse and the
-case fans. Thirty-three paintings come with it, and a video can be the wallpaper
-too.
+VSCodium, the GTK and Qt windows, Nautilus down to its folders, Vesktop, Zen,
+LibreWolf and Spotify — and, over sk80ctl and OpenRGB, the keyboard, the mouse
+and the case fans. Thirty-three paintings come with it, and a video can be the
+wallpaper too.
 
 **Any module can live on the wallpaper**, on a grid, in four shapes, drawn in
 one of three themes: *Modern*, *Analogue* or *Sticker*. Right-click the
@@ -155,7 +155,7 @@ up the login screen, the plugins and the programs around the shell. Run
 |---|---|
 | `--skip-packages` | install nothing; copy and build only |
 | `--skip-system` | leave `/` alone — no login screen, no printing, and no password for it |
-| `--skip-plugins` | no shake to find, no glass |
+| `--skip-plugins` | no shake to find, no glass, no scroll overview |
 | `--skip-extras` | leave Nautilus, VSCodium, Vesktop, Spotify, GTK, face unlock, the camera, the lighting and the boot splash alone |
 | `--shell-only` | only the shell and Hyprland: `~/.config/quickshell`, `~/.config/hypr` (never its `custom/` folder), the shell's data, the wallpapers and the `impasto` command. The packages are the full list, and `--skip-packages` installs none. No `/`, no plugins, no extras, no other program's config, and the palette is written to none of the other programs until you choose some in Settings › Appearance. Remembered, so `update` and `sync` keep to it, and `./setup report` says what it left out |
 | `--full` | everything again, and forget `--shell-only` |
@@ -203,6 +203,7 @@ Settings → Keys instead.
 | 🪟 | Compositor | [Hyprland](https://hypr.land) |
 | 🖱️ | Shake to find | [hypr-dynamic-cursors](https://github.com/VirtCode/hypr-dynamic-cursors) |
 | 🫧 | Glass on the windows | [hyprglass](https://github.com/hyprnux/hyprglass) |
+| 🎞️ | Scroll overview | [hyprland-scroll-overview](https://github.com/yayuuu/hyprland-scroll-overview) |
 | 🐚 | Desktop shell | [Quickshell](https://quickshell.org) |
 | 🖼️ | Wallpaper daemon | [awww](https://github.com/LGFae/swww) |
 | 🖥️ | Terminal | [kitty](https://sw.kovidgoyal.net/kitty/) |

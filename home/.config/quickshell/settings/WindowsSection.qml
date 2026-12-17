@@ -65,6 +65,7 @@ SettingsSection {
                 blur: root.blurOn ? root.live("decoration:blur:size", 6) : 0
                 glassed: SettingsService.windowGlass && CompositorService.glassAvailable
                 lifted: SettingsService.windowShadow
+                neon: SettingsService.windowNeon
                 wallpaper: WallpaperService.currentWallpaper
             }
         }
@@ -121,7 +122,7 @@ SettingsSection {
     SettingGroup {
         title: Tr.t("Depth")
         note: Tr.t("What shows through a window, and what lifts it off the wallpaper.")
-        hint: Tr.t("Inactive opacity fades the windows without focus. Blur shows behind anything translucent, such as the terminal. Refraction (a Hyprland plugin, tuned in look.lua) frosts and bends what is behind a window, like wet glass.")
+        hint: Tr.t("Inactive opacity fades the windows without focus. Blur shows behind anything translucent, such as the terminal. Refraction (a Hyprland plugin, tuned in look.lua) frosts and bends what is behind a window, like wet glass. Neon glow lights every border in the accent and makes the focused window glow in place of its shadow.")
 
         SettingSlider {
             label: Tr.t("Inactive opacity")
@@ -172,6 +173,17 @@ SettingsSection {
             ToggleSwitch {
                 checked: SettingsService.windowShadow
                 onToggled: checked => SettingsService.set("windowShadow", checked)
+            }
+        }
+
+        SettingRow {
+            label: Tr.t("Neon glow")
+            reading: SettingsService.windowNeon
+                ? Tr.t("Glowing edges in the accent") : Tr.t("Off")
+
+            ToggleSwitch {
+                checked: SettingsService.windowNeon
+                onToggled: checked => SettingsService.set("windowNeon", checked)
             }
         }
     }

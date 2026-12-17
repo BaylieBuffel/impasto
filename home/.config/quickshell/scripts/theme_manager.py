@@ -13,8 +13,8 @@
 
 Sets the wallpaper, extracts a palette from it, and writes that palette into
 the other themed programs: kitty, btop, cava, yazi, neovim, imv, GTK, Qt and
-KDE, the Papirus folder icons, Vesktop, Spotify, VSCodium and Zen. Generated
-files live in the XDG state directory unless a program only reads its theme
+KDE, the Papirus folder icons, Vesktop, Spotify, VSCodium, Zen and
+LibreWolf. Generated files live in the XDG state directory unless a program only reads its theme
 from its own config directory.
 """
 
@@ -3802,8 +3802,6 @@ def apply_nautilus():
 # profile lives under $XDG_CONFIG_HOME/zen and its directory name has a random
 # prefix, so the push locates it and writes the files there.
 ZEN_PROFILE_ROOT = os.path.join(XDG_CONFIG_HOME, "zen")
-ZEN_PROFILES_FILE = os.path.join(ZEN_PROFILE_ROOT, "profiles.ini")
-ZEN_INSTALLS_FILE = os.path.join(ZEN_PROFILE_ROOT, "installs.ini")
 
 # Firefox's user stylesheet. Zen's own zen-themes.css in the same directory is
 # left alone.
@@ -3820,14 +3818,19 @@ ZEN_PREFS = (
 
 
 def zen_profile():
-    """The profile directory the browser actually opens.
+    return firefox_profile(ZEN_PROFILE_ROOT)
+
+
+def firefox_profile(root):
+    """The profile directory a Firefox-based browser under `root` opens.
 
     The install-specific default in installs.ini takes precedence over
     `Default=1` in profiles.ini, as in Firefox. Zen ships an unused "Default
-    Profile" next to the real "Default (release)" one, so reading
-    profiles.ini alone picks the wrong directory.
+    Profile" next to the real "Default (release)" one, and LibreWolf a
+    "default" one next to "default-release", so reading profiles.ini alone
+    picks the wrong directory.
     """
-    if not os.path.isfile(ZEN_PROFILES_FILE):
+    if not os.path.isfile(os.path.join(root, "profiles.ini")):
         return None
 
     def read(path):
@@ -3839,15 +3842,15 @@ def zen_profile():
             return None
         return parser
 
-    installs = read(ZEN_INSTALLS_FILE)
+    installs = read(os.path.join(root, "installs.ini"))
     if installs:
         for section in installs.sections():
             path = installs.get(section, "Default", fallback="")
-            candidate = os.path.join(ZEN_PROFILE_ROOT, path)
+            candidate = os.path.join(root, path)
             if path and os.path.isdir(candidate):
                 return candidate
 
-    profiles = read(ZEN_PROFILES_FILE)
+    profiles = read(os.path.join(root, "profiles.ini"))
     if not profiles:
         return None
 
@@ -3857,7 +3860,7 @@ def zen_profile():
         if not path:
             continue
         if profiles.get(section, "IsRelative", fallback="1") == "1":
-            path = os.path.join(ZEN_PROFILE_ROOT, path)
+            path = os.path.join(root, path)
         if not os.path.isdir(path):
             continue
         if profiles.get(section, "Default", fallback="0") == "1":
@@ -3957,6 +3960,376 @@ def write_zen_css(colors):
             handle.write(build_zen_prefs())
     except OSError as error:
         sys.stderr.write(f"Cannot write Zen's chrome: {error}\n")
+
+
+# LibreWolf is plain Firefox underneath, without Zen's derived colours, so
+# its toolbars, menus and about: pages are painted from Firefox's own custom
+# properties. The rules go in impasto*.css beside the user's userChrome.css
+# and userContent.css, which only gain an @import line at the top: the rest
+# of those files (hidden tab strips for Sidebery and the like) stay theirs.
+LIBREWOLF_PROFILE_ROOT = os.path.join(XDG_CONFIG_HOME, "librewolf", "librewolf")
+LIBREWOLF_LEGACY_ROOT = os.path.expanduser("~/.librewolf")
+LIBREWOLF_CHROME_FILE = "impasto.css"
+LIBREWOLF_CONTENT_FILE = "impasto-content.css"
+
+# The colour families Firefox's design tokens come in, and the palette colour
+# each is flattened to; those not in the palette become the accent, so
+# nothing on an about: page shows a stock Firefox violet.
+LIBREWOLF_HUES = (
+    ("blue", "blue"), ("cyan", "cyan"), ("green", "green"),
+    ("orange", "orange"), ("red", "red"), ("yellow", "yellow"),
+    ("pink", "accent"), ("purple", "accent"), ("violet", "accent"),
+    ("violet-desaturated", "accent"),
+)
+# Sidebery, the tree-of-tabs sidebar. Its page is moz-extension://<uuid>/,
+# with a uuid made per profile, read from prefs.js. It takes its colours
+# from the browser theme into --s-* properties on #root, which win over
+# its stylesheet, so those are what the palette sets.
+SIDEBERY_ID = "{3c078156-979c-498b-8990-85f7987dd929}"
+FIREFOX_UUIDS_PREF = re.compile(
+    r'user_pref\("extensions\.webextensions\.uuids",\s*"((?:[^"\\]|\\.)*)"\);')
+LIBREWOLF_GRAYS = ("0", "05", "10", "15", "20", "25", "30", "35", "40", "45",
+                   "50", "55", "60", "65", "70", "75", "80", "85", "90")
+
+
+def librewolf_profile():
+    """The profile LibreWolf opens: XDG location first, then ~/.librewolf."""
+    return (firefox_profile(LIBREWOLF_PROFILE_ROOT)
+            or firefox_profile(LIBREWOLF_LEGACY_ROOT))
+
+
+def extension_uuid(profile, addon_id):
+    """The moz-extension:// host an add-on has in this profile, or None."""
+    try:
+        with open(os.path.join(profile, "prefs.js"), encoding="utf-8") as handle:
+            match = FIREFOX_UUIDS_PREF.search(handle.read())
+        if not match:
+            return None
+        # The value is a JSON object written as an escaped JS string.
+        uuids = json.loads(json.loads(f'"{match.group(1)}"'))
+    except (OSError, ValueError):
+        return None
+    uuid = uuids.get(addon_id) if isinstance(uuids, dict) else None
+    return uuid if isinstance(uuid, str) and re.fullmatch(r"[0-9a-f-]+", uuid) else None
+
+
+def build_sidebery_css(colors, uuid):
+    """The Sidebery block of impasto-content.css: tabs on the ground, the
+    navigation strip raised, the active tab lit and outlined in the accent."""
+    p = firefox_palette(colors)
+    return [
+        "",
+        "/* Sidebery */",
+        f'@-moz-document url-prefix("moz-extension://{uuid}/") {{',
+        "  #root {",
+        f"    --s-frame-bg: {p['ground']} !important;",
+        f"    --s-frame-fg: {p['text']} !important;",
+        f"    --s-toolbar-bg: {p['raised']} !important;",
+        f"    --s-toolbar-fg: {p['text']} !important;",
+        f"    --s-toolbar-border: {p['border']} !important;",
+        f"    --s-act-el-bg: {p['hover']} !important;",
+        f"    --s-act-el-fg: {p['text']} !important;",
+        f"    --s-act-el-border: {p['accent']} !important;",
+        f"    --s-popup-bg: {p['raised']} !important;",
+        f"    --s-popup-fg: {p['text']} !important;",
+        f"    --s-popup-border: {p['border']} !important;",
+        f"    --s-accent: {p['accent']} !important;",
+        f"    --status-active: {p['accentText']} !important;",
+        f"    --status-ok: {p['green']} !important;",
+        f"    --status-err: {p['red']} !important;",
+        f"    --status-notice: {p['cyan']} !important;",
+        f"    --scroll-progress-bg: {p['accent']} !important;",
+        f"    --tabs-notification-badge-dot-bg: {p['red']} !important;",
+        f"    --tabs-notification-badge-count-bg: {p['red']} !important;",
+        "  }",
+        "",
+        "  ::selection {",
+        f"    background-color: {p['accent']} !important;",
+        f"    color: {p['onAccent']} !important;",
+        "  }",
+        "}",
+    ]
+
+
+def firefox_palette(colors):
+    """The palette as Firefox chrome needs it, grounds matching GTK's."""
+    accent = colors.get("accent", "#0a84ff")
+    ground = gtk_ground(colors.get("background", "#1e1e1e"), accent)
+    surface = colors.get("surface", colors.get("background", "#1e1e1e"))
+    raised = gtk_ground(surface, accent)
+    hover = gtk_ground(colors.get("surfaceHover", surface), accent)
+    border = gtk_ground(colors.get("border", raised), accent)
+    text = lift(colors.get("text", "#ffffff"), GTK_MIN_CONTRAST, ground)
+    red = colors.get("red", "#ff453a")
+    green = colors.get("green", "#32d74b")
+    yellow = colors.get("yellow", "#ffd60a")
+    blue = colors.get("blue", accent)
+    return {
+        "scheme": "light" if away(ground) < 0 else "dark",
+        "accent": accent,
+        "hovered": colors.get("accentHover", accent),
+        "onAccent": colors.get("accentText", "#ffffff"),
+        # Accent used as text (links, selected items) has to read on the ground.
+        "accentText": lift(accent, GTK_MIN_CONTRAST, ground),
+        "ground": ground,
+        "raised": raised,
+        "hover": hover,
+        "border": border,
+        "text": text,
+        "muted": lift(colors.get("textMuted", text), VESKTOP_MUTED_CONTRAST, ground),
+        "red": red, "green": green, "yellow": yellow, "blue": blue,
+        "cyan": mix(blue, green, 0.5),
+        "orange": mix(red, yellow, 0.5),
+    }
+
+
+def build_librewolf_chrome_css(colors):
+    """impasto.css, imported by userChrome.css: the browser's own windows.
+
+    Firefox's lightweight themes set these properties inline on the root, so
+    each line is `!important`. Menus and panels redeclare their colours on
+    their own elements and are set there too.
+    """
+    p = firefox_palette(colors)
+    return "\n".join([
+        "/* GENERATED by scripts/theme_manager.py on every palette change.",
+        "   Imported by userChrome.css; edits here are lost at the next",
+        "   switch. Put your own rules in userChrome.css after the @import. */",
+        "",
+        ":root {",
+        f"  color-scheme: {p['scheme']} !important;",
+        "",
+        f"  --color-accent-primary: {p['accent']} !important;",
+        f"  --color-accent-primary-hover: {p['hovered']} !important;",
+        f"  --color-accent-primary-active: {p['hovered']} !important;",
+        f"  --button-text-color-primary: {p['onAccent']} !important;",
+        f"  --focus-outline-color: {p['accent']} !important;",
+        f"  --toolbarbutton-icon-fill-attention: {p['accentText']} !important;",
+        "",
+        "  /* the window: the frame is the ground, the toolbar sits on it */",
+        f"  --lwt-accent-color: {p['ground']} !important;",
+        f"  --lwt-text-color: {p['text']} !important;",
+        f"  --toolbox-bgcolor: {p['ground']} !important;",
+        f"  --toolbox-textcolor: {p['text']} !important;",
+        f"  --toolbar-bgcolor: {p['raised']} !important;",
+        f"  --toolbar-color: {p['text']} !important;",
+        f"  --toolbarbutton-hover-background: {p['hover']} !important;",
+        f"  --toolbarbutton-active-background: {p['border']} !important;",
+        f"  --chrome-content-separator-color: {p['border']} !important;",
+        f"  --tabpanel-background-color: {p['ground']} !important;",
+        f"  --tab-selected-bgcolor: {p['raised']} !important;",
+        f"  --tab-selected-textcolor: {p['text']} !important;",
+        "",
+        "  /* the address bar and its dropdown */",
+        f"  --toolbar-field-background-color: {p['ground']} !important;",
+        f"  --toolbar-field-color: {p['text']} !important;",
+        f"  --toolbar-field-border-color: {p['border']} !important;",
+        f"  --toolbar-field-focus-background-color: {p['ground']} !important;",
+        f"  --toolbar-field-focus-color: {p['text']} !important;",
+        f"  --toolbar-field-focus-border-color: {p['accent']} !important;",
+        f"  --urlbar-box-bgcolor: {p['raised']} !important;",
+        f"  --urlbar-box-hover-bgcolor: {p['hover']} !important;",
+        f"  --urlbar-box-text-color: {p['muted']} !important;",
+        f"  --urlbarView-highlight-background: {p['accent']} !important;",
+        f"  --urlbarView-highlight-color: {p['onAccent']} !important;",
+        f"  --urlbarView-separator-color: {p['border']} !important;",
+        f"  --urlbarView-action-color: {p['accentText']} !important;",
+        "",
+        "  /* panels, menus and the sidebar */",
+        f"  --arrowpanel-background: {p['raised']} !important;",
+        f"  --arrowpanel-color: {p['text']} !important;",
+        f"  --arrowpanel-border-color: {p['border']} !important;",
+        f"  --panel-separator-color: {p['border']} !important;",
+        f"  --sidebar-background-color: {p['ground']} !important;",
+        f"  --sidebar-text-color: {p['text']} !important;",
+        f"  --sidebar-border-color: {p['border']} !important;",
+        f"  --link-color: {p['accentText']} !important;",
+        "}",
+        "",
+        "menupopup, panel {",
+        f"  --panel-background: {p['raised']} !important;",
+        f"  --panel-color: {p['text']} !important;",
+        f"  --panel-border-color: {p['border']} !important;",
+        f"  --menuitem-hover-background-color: {p['hover']} !important;",
+        "}",
+        "",
+        "#navigator-toolbox {",
+        f"  background-color: {p['ground']} !important;",
+        f"  border-bottom-color: {p['border']} !important;",
+        "}",
+        "",
+        # No white flash between a page closing and the next one painting.
+        "#browser, #tabbrowser-tabpanels, #sidebar-box, #sidebar {",
+        f"  background-color: {p['ground']} !important;",
+        "}",
+        "",
+        "::selection {",
+        f"  background-color: {p['accent']} !important;",
+        f"  color: {p['onAccent']} !important;",
+        "}",
+    ]) + "\n"
+
+
+def build_librewolf_content_css(colors, sidebery=None):
+    """impasto-content.css, imported by userContent.css: the about: pages.
+
+    Settings, the new tab page, add-ons and the rest are built from Firefox's
+    design tokens, which they declare on their own elements; so they are set
+    on `*`. The colour ramps are flattened to one palette colour per hue, and
+    the grey ramp runs from the text to the ground. With Sidebery's uuid, its
+    sidebar is painted too.
+    """
+    p = firefox_palette(colors)
+    light, dark = ((p["ground"], p["text"]) if p["scheme"] == "light"
+                   else (p["text"], p["ground"]))
+
+    tokens = []
+    for family, key in LIBREWOLF_HUES:
+        value = p[key]
+        tokens += [f"    --color-{family}-{step}: {value} !important;"
+                   for step in ("0", "05", "10", "20", "30", "40", "50", "60",
+                                "70", "80", "90")]
+    for step in LIBREWOLF_GRAYS:
+        tokens.append(f"    --color-gray-{step}: "
+                      f"{mix(light, dark, int(step) / 90)} !important;")
+
+    return "\n".join([
+        "/* GENERATED by scripts/theme_manager.py on every palette change.",
+        "   Imported by userContent.css; edits here are lost at the next",
+        "   switch. Put your own rules in userContent.css after the @import. */",
+        "",
+        '@-moz-document url-prefix("about:") {',
+        "  :root {",
+        f"    color-scheme: {p['scheme']} !important;",
+        "  }",
+        "",
+        "  body {",
+        f"    background-color: {p['ground']} !important;",
+        f"    color: {p['text']} !important;",
+        "  }",
+        "",
+        "  ::selection {",
+        f"    background-color: {p['accent']} !important;",
+        f"    color: {p['onAccent']} !important;",
+        "  }",
+        "",
+        "  * {",
+        *tokens,
+        "  }",
+        "",
+        "  * {",
+        f"    --text-color: {p['text']} !important;",
+        f"    --text-color-deemphasized: {p['muted']} !important;",
+        f"    --link-color: {p['accentText']} !important;",
+        f"    --link-color-hover: {p['accentText']} !important;",
+        f"    --color-accent-primary: {p['accent']} !important;",
+        f"    --color-accent-primary-hover: {p['hovered']} !important;",
+        f"    --color-accent-primary-active: {p['hovered']} !important;",
+        f"    --color-accent-secondary: {p['hovered']} !important;",
+        f"    --text-color-accent-primary-selected: {p['accentText']} !important;",
+        f"    --button-text-color-primary: {p['onAccent']} !important;",
+        f"    --focus-outline-color: {p['accent']} !important;",
+        "",
+        f"    --background-color-canvas: {p['ground']} !important;",
+        f"    --background-color-box: {p['raised']} !important;",
+        f"    --background-color-box-info: {p['raised']} !important;",
+        f"    --background-color-information: {p['hover']} !important;",
+        f"    --background-color-critical: {mix(p['ground'], p['red'], 0.2)} !important;",
+        f"    --background-color-warning: {mix(p['ground'], p['yellow'], 0.2)} !important;",
+        f"    --background-color-success: {mix(p['ground'], p['green'], 0.2)} !important;",
+        f"    --border-color: {p['border']} !important;",
+        f"    --border-color-deemphasized: {p['border']} !important;",
+        f"    --border-color-interactive: {p['border']} !important;",
+        f"    --button-background-color: {p['raised']} !important;",
+        f"    --button-background-color-hover: {p['hover']} !important;",
+        f"    --button-background-color-active: {p['border']} !important;",
+        f"    --button-background-color-muted: {p['raised']} !important;",
+        f"    --button-text-color: {p['text']} !important;",
+        f"    --button-text-color-ghost-disabled: {p['muted']} !important;",
+        f"    --in-content-page-background: {p['ground']} !important;",
+        f"    --in-content-page-color: {p['text']} !important;",
+        f"    --in-content-box-background: {p['raised']} !important;",
+        f"    --in-content-box-border-color: {p['border']} !important;",
+        f"    --table-background-color: {p['raised']} !important;",
+        f"    --table-border-color: {p['border']} !important;",
+        f"    --table-header-background-color: {p['accent']} !important;",
+        f"    --table-row-background-color: {p['ground']} !important;",
+        f"    --table-row-background-color-alternate: {p['raised']} !important;",
+        "",
+        "    /* the new tab page */",
+        f"    --newtab-background-color: {p['ground']} !important;",
+        f"    --newtab-background-color-secondary: {p['raised']} !important;",
+        f"    --newtab-text-primary-color: {p['text']} !important;",
+        f"    --newtab-text-secondary-color: {p['muted']} !important;",
+        f"    --newtab-element-hover-color: {p['hover']} !important;",
+        f"    --newtab-primary-action-background: {p['accent']} !important;",
+        "  }",
+        "}",
+        *(build_sidebery_css(colors, sidebery) if sidebery else []),
+    ]) + "\n"
+
+
+def import_stylesheet(path, name):
+    """Make the user's stylesheet at `path` begin by importing `name`.
+
+    @import is only honoured ahead of every other rule, so the line goes at
+    the top; the rest of the file is left as it was.
+    """
+    line = f'@import url("{name}");'
+    try:
+        with open(path, encoding="utf-8") as handle:
+            current = handle.read()
+    except FileNotFoundError:
+        current = ""
+    if line in current:
+        return
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(f"{line} /* the palette, from impasto */\n" + current)
+
+
+def ensure_user_pref(profile, name, value):
+    """Add one preference to user.js without disturbing the rest of it."""
+    path = os.path.join(profile, ZEN_PREFS_FILE)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            current = handle.read()
+    except FileNotFoundError:
+        current = ""
+    if f'"{name}"' in current:
+        return
+    if current and not current.endswith("\n"):
+        current += "\n"
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(current + f'user_pref("{name}", {value});  // impasto\n')
+
+
+def write_librewolf_css(colors):
+    """Write the palette into the LibreWolf profile's chrome directory.
+
+    Like Zen, LibreWolf reads these at startup, so changes apply on the next
+    launch.
+    """
+    if not shutil.which("librewolf"):
+        return
+    profile = librewolf_profile()
+    if not profile:
+        return
+    try:
+        chrome = os.path.join(profile, ZEN_CHROME_DIR)
+        os.makedirs(chrome, exist_ok=True)
+        sidebery = extension_uuid(profile, SIDEBERY_ID)
+        for name, text, user_sheet in (
+                (LIBREWOLF_CHROME_FILE, build_librewolf_chrome_css(colors),
+                 "userChrome.css"),
+                (LIBREWOLF_CONTENT_FILE, build_librewolf_content_css(colors, sidebery),
+                 "userContent.css")):
+            with open(os.path.join(chrome, name), "w", encoding="utf-8") as handle:
+                handle.write(text)
+            import_stylesheet(os.path.join(chrome, user_sheet), name)
+        for name, value in ZEN_PREFS:
+            ensure_user_pref(profile, name, value)
+    except OSError as error:
+        sys.stderr.write(f"Cannot write LibreWolf's chrome: {error}\n")
 
 
 def push_terminal_font(family):
@@ -4270,6 +4643,7 @@ PALETTE_WRITERS = (
     ("vscodium", write_vscodium_theme),
     ("vscodium", lambda colors: update_vscodium_settings(vscodium_palette_settings(colors))),
     ("zen", write_zen_css),
+    ("librewolf", write_librewolf_css),
     ("spotify", lambda colors: refresh_spotify()),
 )
 
